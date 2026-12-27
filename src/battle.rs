@@ -71,7 +71,7 @@ pub(crate) fn display_damage_type(category: &DamageCategory) -> String {
                 RPG_GameCore_AttackType::Servant => "Servant",
                 RPG_GameCore_AttackType::TrueDamage => "True",
                 RPG_GameCore_AttackType::ElationDamage => "Elation",
-                RPG_GameCore_AttackType::Finality => "Finality",
+                RPG_GameCore_AttackType::Finality => "Contra-Time",
                 RPG_GameCore_AttackType::Assist => "Assist",
                 _ => other.as_str(),
             }
@@ -580,7 +580,7 @@ mod tests {
         );
         assert_eq!(contra_break, DamageCategory::ContraBreak);
         assert_ne!(finality, contra_break);
-        assert_eq!(display_damage_type(&finality), "Finality");
+        assert_eq!(display_damage_type(&finality), "Contra-Time");
         assert_eq!(display_damage_type(&contra_break), "Contra-Break");
         assert_eq!(display_damage_type(&basic), "Basic");
         assert_eq!(
