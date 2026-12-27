@@ -1,3 +1,7 @@
+# 0.2.59 2026-12-27
+  - Fixed for 4.8.51
+  - Added Contra-Time and Contra-Break damage categories
+
 # 0.2.58 2026-11-12
   - Fixed for 4.7.51
 
