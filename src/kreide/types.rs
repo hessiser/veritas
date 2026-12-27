@@ -35,14 +35,14 @@ pub enum RPG_GameCore_TeamType {
 
 #[il2cpp_enum_type(i32)]
 pub enum RPG_GameCore_AliveState {
-    Unknown,
+    Unknow,
     Alive,
     Limbo,
     LimboRevivable,
     Deathrattle,
     Dying,
     Died,
-    WillBeDestroyed,
+    WillBeDestroy,
     Destroyed,
 }
 
@@ -272,7 +272,11 @@ pub enum RPG_GameCore_AvatarPropertyType {
 	BreakDamageExtraAddedRatio,
 	ElationDamageAddedRatio,
 	ElationDamageAddedRatioBase,
-	ExtraAttackAddedRatio1,
+	FinalityDamageAddedRatio,
+	FinalityDamageAddedRatioBase,
+	FinalityPointAddedRatio,
+	RuptureBasicFinalityDamageRatio,
+	ExtraAttackAddedRatio1 = 1001,
 	ExtraAttackAddedRatio2,
 	ExtraAttackAddedRatio3,
 	ExtraAttackAddedRatio4,
@@ -332,7 +336,13 @@ pub enum RPG_GameCore_AvatarPropertyType {
 	ExtraShieldConvert,
 	ExtraAllDamageReduceConvert,
 	ExtraTotalAllDamageReduce,
-	ExtraAllDamageTypeAddedRatio5
+	ExtraAllDamageTypeAddedRatio5,
+	ExtraElationDamageAddedRatio1,
+	ExtraHeight,
+	ExtraComboRate,
+	ExtraAllDamageTypeTakenRatio,
+	ExtraFinalityDamageAddedRatio1,
+	ExtraAllDamageTypeAddedRatioConvert,
 }
 
 #[il2cpp_enum_type(i32)]
@@ -380,6 +390,7 @@ pub enum RPG_GameCore_AbilityProperty {
 	ActionDelayAddAttenuation,
 	MaxStance,
 	CurrentStance,
+	DirtyStanceRatio,
 	Level_FinalDamageAddedRatio,
 	AllDamageTypeAddedRatio,
 	AllDamageReduce,
@@ -461,6 +472,7 @@ pub enum RPG_GameCore_AbilityProperty {
 	ImaginaryStanceBreakTakenRatio,
 	StanceWeakAddedRatio,
 	StanceDefaultAddedRatio,
+	FinalityStanceTakenRatio,
 	HealRatio,
 	HealRatioBase,
 	HealRatioConvert,
@@ -488,6 +500,14 @@ pub enum RPG_GameCore_AbilityProperty {
 	ElationDamageAddedRatioConvert,
 	ElationDamageExtraAddedRatio,
 	ElationEchoPoint,
+	FinalityPointAddedRatio,
+	BasicFinalityDamageRatio,
+	FinalityDamageAddedRatio,
+	FinalityDamageAddedRatioBase,
+	FinalityDamageAddedRatioConvert,
+	FinalityDamageExtraAddedRatio,
+	RuptureBasicFinalityDamageRatio,
+	RuptureFinalityDamageAddedRatio,
 	PhysicalStanceBreakResistance,
 	FireStanceBreakResistance,
 	IceStanceBreakResistance,
@@ -544,6 +564,7 @@ pub enum RPG_GameCore_AbilityProperty {
 	ExtraInsertDamageAddedRatio1,
 	ExtraDOTDamageAddedRatio1,
 	ExtraElementDamageAddedRatio1,
+	ExtraElationDamageAddedRatio1,
 	ExtraHealBase,
 	ExtraShieldBase,
 	ExtraTotalShieldPower,
@@ -561,6 +582,11 @@ pub enum RPG_GameCore_AbilityProperty {
 	ExtraAllDamageReduceConvert,
 	ExtraQuantumResonance,
 	ExtraTotalAllDamageReduce,
+	ExtraHeight,
+	ExtraComboRate,
+	ExtraAllDamageTypeTakenRatio,
+	ExtraFinalityDamageAddedRatio1,
+	ExtraAllDamageTypeAddedRatioConvert,
 	Count,
 }
 
@@ -684,6 +710,7 @@ pub enum RPG_GameCore_AttackType {
     Servant,
     TrueDamage,
 	ElationDamage,
+	Finality,
 	Assist
 }
 
@@ -1016,4 +1043,17 @@ impl RPG_Client_GlobalVars {
 	// RPG.GameCore.VersionData s_VersionData
 	#[il2cpp_field(name = "s_VersionData")]
 	pub fn s_VersionData() -> RPG_GameCore_VersionData {}
+}
+
+#[il2cpp_ref_type("RPG.GameCore.JsonEnum")]
+pub struct RPG_GameCore_JsonEnum;
+
+#[il2cpp_ref_type("RPG.GameCore.JsonEnumStatic")]
+pub struct RPG_GameCore_JsonEnumStatic;
+impl RPG_GameCore_JsonEnumStatic {
+	#[il2cpp_field(name = "DamageTag_Finality")]
+	pub fn DamageTag_Finality() -> RPG_GameCore_JsonEnum {}
+
+	#[il2cpp_field(name = "DamageTag_BlueStanceRupture")]
+	pub fn DamageTag_BlueStanceRupture() -> RPG_GameCore_JsonEnum {}
 }

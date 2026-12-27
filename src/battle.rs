@@ -22,7 +22,28 @@ pub struct SkillHistoryEntry {
     pub turn_battle_id: u32,
 }
 
-pub type DamageTypeBreakdown = BTreeMap<RPG_GameCore_AttackType, f64>;
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum DamageCategory {
+    AttackType(RPG_GameCore_AttackType),
+    ContraBreak,
+}
+
+impl DamageCategory {
+    pub const CONTRA_BREAK_KEY: &'static str = "ContraBreak";
+
+    pub(crate) fn from_event_type(raw: &str) -> Self {
+        if raw == Self::CONTRA_BREAK_KEY {
+            Self::ContraBreak
+        } else {
+            Self::AttackType(
+                RPG_GameCore_AttackType::from_str(raw)
+                    .unwrap_or(RPG_GameCore_AttackType::Unknown),
+            )
+        }
+    }
+}
+
+pub type DamageTypeBreakdown = BTreeMap<DamageCategory, f64>;
 
 pub(crate) fn calculate_dpav(damage: f64, action_value: f64) -> f64 {
     if action_value > 0.0 {
@@ -32,25 +53,31 @@ pub(crate) fn calculate_dpav(damage: f64, action_value: f64) -> f64 {
     }
 }
 
-pub(crate) fn display_damage_type(attack_type: &RPG_GameCore_AttackType) -> String {
-    let other = attack_type.to_string();
-    match attack_type {
-        RPG_GameCore_AttackType::Normal => "Basic",
-        RPG_GameCore_AttackType::BPSkill => "Skill",
-        RPG_GameCore_AttackType::Ultra => "Ultimate",
-        RPG_GameCore_AttackType::QTE => "QTE",
-        RPG_GameCore_AttackType::DOT => "DoT",
-        RPG_GameCore_AttackType::Pursued => "Additional",
-        RPG_GameCore_AttackType::Maze | RPG_GameCore_AttackType::MazeNormal => "Technique",
-        RPG_GameCore_AttackType::Insert => "Follow-Up",
-        RPG_GameCore_AttackType::ElementDamage => "Break",
-        RPG_GameCore_AttackType::Servant => "Servant",
-        RPG_GameCore_AttackType::TrueDamage => "True",
-        RPG_GameCore_AttackType::ElationDamage => "Elation",
-        RPG_GameCore_AttackType::Assist => "Assist",
-        _ => other.as_str(),
+pub(crate) fn display_damage_type(category: &DamageCategory) -> String {
+    match category {
+        DamageCategory::ContraBreak => "Contra-Break".to_string(),
+        DamageCategory::AttackType(attack_type) => {
+            let other = attack_type.to_string();
+            match attack_type {
+                RPG_GameCore_AttackType::Normal => "Basic",
+                RPG_GameCore_AttackType::BPSkill => "Skill",
+                RPG_GameCore_AttackType::Ultra => "Ultimate",
+                RPG_GameCore_AttackType::QTE => "QTE",
+                RPG_GameCore_AttackType::DOT => "DoT",
+                RPG_GameCore_AttackType::Pursued => "Additional",
+                RPG_GameCore_AttackType::Maze | RPG_GameCore_AttackType::MazeNormal => "Technique",
+                RPG_GameCore_AttackType::Insert => "Follow-Up",
+                RPG_GameCore_AttackType::ElementDamage => "Break",
+                RPG_GameCore_AttackType::Servant => "Servant",
+                RPG_GameCore_AttackType::TrueDamage => "True",
+                RPG_GameCore_AttackType::ElationDamage => "Elation",
+                RPG_GameCore_AttackType::Finality => "Finality",
+                RPG_GameCore_AttackType::Assist => "Assist",
+                _ => other.as_str(),
+            }
+            .to_string()
+        }
     }
-    .to_string()
 }
 
 #[derive(Clone, Copy)]
@@ -217,11 +244,10 @@ impl BattleContext {
         // Record character damage chunk
         turn.avatars_turn_damage[lineup_index] += e.damage;
         battle_context.real_time_damages[lineup_index] += e.damage as f64;
-        let attack_type = RPG_GameCore_AttackType::from_str(&e.r#type)
-            .unwrap_or_else(|_| RPG_GameCore_AttackType::Unknown);
-        let mapped_type = display_damage_type(&attack_type);
+        let damage_category = DamageCategory::from_event_type(&e.r#type);
+        let mapped_type = display_damage_type(&damage_category);
         let breakdown = &mut battle_context.damage_by_category[lineup_index];
-        *breakdown.entry(attack_type).or_insert(0.0) += e.damage as f64;
+        *breakdown.entry(damage_category).or_insert(0.0) += e.damage as f64;
         battle_context.real_time_overkill_damages[lineup_index] += e.overkill_damage as f64;
         battle_context.total_damage += e.damage as f64;
 
@@ -535,4 +561,31 @@ impl BattleContext {
         };
     }
     
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_finality_and_contra_break_separately() {
+        let finality = DamageCategory::from_event_type("Finality");
+        let contra_break = DamageCategory::from_event_type(DamageCategory::CONTRA_BREAK_KEY);
+        let basic = DamageCategory::from_event_type("Normal");
+        let unknown = DamageCategory::from_event_type("UnrecognizedType");
+
+        assert_eq!(
+            finality,
+            DamageCategory::AttackType(RPG_GameCore_AttackType::Finality)
+        );
+        assert_eq!(contra_break, DamageCategory::ContraBreak);
+        assert_ne!(finality, contra_break);
+        assert_eq!(display_damage_type(&finality), "Finality");
+        assert_eq!(display_damage_type(&contra_break), "Contra-Break");
+        assert_eq!(display_damage_type(&basic), "Basic");
+        assert_eq!(
+            unknown,
+            DamageCategory::AttackType(RPG_GameCore_AttackType::Unknown)
+        );
+    }
 }

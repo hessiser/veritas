@@ -7,7 +7,7 @@ use egui_extras::Column;
 use egui_plot::{Bar, BarChart, Line, Plot, PlotPoints, Polygon};
 
 use crate::{
-    battle::{calculate_dpav, display_damage_type, BattleContext, DamageTypeBreakdown},
+    battle::{calculate_dpav, display_damage_type, BattleContext, DamageCategory, DamageTypeBreakdown},
     kreide::types::RPG_GameCore_AttackType,
     models::types::Avatar,
 };
@@ -1008,20 +1008,22 @@ fn create_damage_portrait_rows(
         .collect::<Vec<_>>()
 }
 
-const ORDERED_DAMAGE_TYPES: [RPG_GameCore_AttackType; 13] = [
-    RPG_GameCore_AttackType::Normal,
-    RPG_GameCore_AttackType::BPSkill,
-    RPG_GameCore_AttackType::Ultra,
-    RPG_GameCore_AttackType::QTE,
-    RPG_GameCore_AttackType::DOT,
-    RPG_GameCore_AttackType::Pursued,
-    RPG_GameCore_AttackType::Maze,
-    RPG_GameCore_AttackType::Insert,
-    RPG_GameCore_AttackType::ElementDamage,
-    RPG_GameCore_AttackType::Servant,
-    RPG_GameCore_AttackType::TrueDamage,
-    RPG_GameCore_AttackType::ElationDamage,
-    RPG_GameCore_AttackType::Assist,
+const ORDERED_DAMAGE_TYPES: [DamageCategory; 15] = [
+    DamageCategory::AttackType(RPG_GameCore_AttackType::Normal),
+    DamageCategory::AttackType(RPG_GameCore_AttackType::BPSkill),
+    DamageCategory::AttackType(RPG_GameCore_AttackType::Ultra),
+    DamageCategory::AttackType(RPG_GameCore_AttackType::QTE),
+    DamageCategory::AttackType(RPG_GameCore_AttackType::DOT),
+    DamageCategory::AttackType(RPG_GameCore_AttackType::Pursued),
+    DamageCategory::AttackType(RPG_GameCore_AttackType::Maze),
+    DamageCategory::AttackType(RPG_GameCore_AttackType::Insert),
+    DamageCategory::AttackType(RPG_GameCore_AttackType::ElementDamage),
+    DamageCategory::AttackType(RPG_GameCore_AttackType::Servant),
+    DamageCategory::AttackType(RPG_GameCore_AttackType::TrueDamage),
+    DamageCategory::AttackType(RPG_GameCore_AttackType::ElationDamage),
+    DamageCategory::AttackType(RPG_GameCore_AttackType::Finality),
+    DamageCategory::ContraBreak,
+    DamageCategory::AttackType(RPG_GameCore_AttackType::Assist),
 ];
 
 fn aggregate_damage_by_category(breakdowns: &[DamageTypeBreakdown]) -> DamageTypeBreakdown {
@@ -1183,7 +1185,7 @@ fn draw_damage_category_legend(ui: &mut Ui, breakdown: &DamageTypeBreakdown) {
 
 fn collect_damage_category_points(
     breakdown: &DamageTypeBreakdown,
-) -> Vec<(RPG_GameCore_AttackType, String, f64)> {
+) -> Vec<(DamageCategory, String, f64)> {
     let mut points = Vec::new();
 
     for known in ORDERED_DAMAGE_TYPES {
@@ -1206,24 +1208,28 @@ fn collect_damage_category_points(
     points
 }
 
-fn get_damage_category_color(category: &RPG_GameCore_AttackType) -> Color32 {
+fn get_damage_category_color(category: &DamageCategory) -> Color32 {
     match category {
-        RPG_GameCore_AttackType::Normal => Color32::from_rgb(93, 156, 236),
-        RPG_GameCore_AttackType::BPSkill => Color32::from_rgb(72, 201, 176),
-        RPG_GameCore_AttackType::Ultra => Color32::from_rgb(241, 196, 15),
-        RPG_GameCore_AttackType::QTE => Color32::from_rgb(155, 89, 182),
-        RPG_GameCore_AttackType::DOT => Color32::from_rgb(231, 76, 60),
-        RPG_GameCore_AttackType::Pursued => Color32::from_rgb(230, 126, 34),
-        RPG_GameCore_AttackType::Maze | RPG_GameCore_AttackType::MazeNormal => {
-            Color32::from_rgb(52, 152, 219)
-        }
-        RPG_GameCore_AttackType::Insert => Color32::from_rgb(46, 204, 113),
-        RPG_GameCore_AttackType::ElementDamage => Color32::from_rgb(26, 188, 156),
-        RPG_GameCore_AttackType::Servant => Color32::from_rgb(149, 165, 166),
-        RPG_GameCore_AttackType::TrueDamage => Color32::from_rgb(127, 140, 141),
-        RPG_GameCore_AttackType::ElationDamage => Color32::from_rgb(255, 105, 180),
-        RPG_GameCore_AttackType::Assist => Color32::from_rgb(241, 148, 138),
-        _ => Color32::from_rgb(189, 195, 199),
+        DamageCategory::ContraBreak => Color32::from_rgb(0, 210, 255),
+        DamageCategory::AttackType(attack_type) => match attack_type {
+            RPG_GameCore_AttackType::Normal => Color32::from_rgb(93, 156, 236),
+            RPG_GameCore_AttackType::BPSkill => Color32::from_rgb(72, 201, 176),
+            RPG_GameCore_AttackType::Ultra => Color32::from_rgb(241, 196, 15),
+            RPG_GameCore_AttackType::QTE => Color32::from_rgb(155, 89, 182),
+            RPG_GameCore_AttackType::DOT => Color32::from_rgb(231, 76, 60),
+            RPG_GameCore_AttackType::Pursued => Color32::from_rgb(230, 126, 34),
+            RPG_GameCore_AttackType::Maze | RPG_GameCore_AttackType::MazeNormal => {
+                Color32::from_rgb(52, 152, 219)
+            }
+            RPG_GameCore_AttackType::Insert => Color32::from_rgb(46, 204, 113),
+            RPG_GameCore_AttackType::ElementDamage => Color32::from_rgb(26, 188, 156),
+            RPG_GameCore_AttackType::Servant => Color32::from_rgb(149, 165, 166),
+            RPG_GameCore_AttackType::TrueDamage => Color32::from_rgb(127, 140, 141),
+            RPG_GameCore_AttackType::ElationDamage => Color32::from_rgb(255, 105, 180),
+            RPG_GameCore_AttackType::Finality => Color32::from_rgb(138, 112, 214),
+            RPG_GameCore_AttackType::Assist => Color32::from_rgb(241, 148, 138),
+            _ => Color32::from_rgb(189, 195, 199),
+        },
     }
 }
 

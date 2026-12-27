@@ -1,4 +1,4 @@
-use crate::battle::BattleContext;
+use crate::battle::{BattleContext, DamageCategory};
 use crate::memory_scanner::{extract_repeated_object_field_offsets, get_fn_bytes};
 use crate::kreide::helpers::*;
 use crate::kreide::types::*;
@@ -24,6 +24,7 @@ use il2cpp_runtime::api::il2cpp_field_get_offset;
 use il2cpp_runtime::api::il2cpp_field_get_type;
 use il2cpp_runtime::get_cached_class;
 use il2cpp_runtime::types::Il2CppString;
+use il2cpp_runtime::types::List;
 use il2cpp_runtime::types::System_Enum;
 use il2cpp_runtime::types::System_Int32__Boxed;
 use std::cmp::max;
@@ -171,6 +172,108 @@ unsafe fn get_attack_type_offset(class: Il2CppClass) -> Result<usize> {
         .ok_or_else(|| anyhow!("Failed to cache attack type offset"))
 }
 
+unsafe fn resolve_damage_tags_offset(class: Il2CppClass) -> Result<usize> {
+    let field_iter: *const c_void = null();
+    loop {
+        let field = il2cpp_class_get_fields(get_cached_class(class.qualified_name())?, &field_iter);
+        if field.0.is_null() {
+            break;
+        }
+
+        let field_type = il2cpp_field_get_type(field);
+        let type_name = field_type.name();
+        if type_name == "System.Collections.Generic.List<RPG.GameCore.JsonEnum>"
+            || type_name == "System.Collections.Generic.List`1<RPG.GameCore.JsonEnum>"
+        {
+            return Ok(il2cpp_field_get_offset(field) as usize);
+        }
+    }
+
+    Err(anyhow!(
+        "Failed to find List<RPG.GameCore.JsonEnum> damage-tags field offset in damage info"
+    ))
+}
+
+unsafe fn get_damage_tags_offset(class: Il2CppClass) -> Result<usize> {
+    static DAMAGE_TAGS_OFFSET: OnceLock<usize> = OnceLock::new();
+    if let Some(offset) = DAMAGE_TAGS_OFFSET.get() {
+        return Ok(*offset);
+    }
+
+    let offset = unsafe { resolve_damage_tags_offset(class)? };
+    let _ = DAMAGE_TAGS_OFFSET.set(offset);
+    DAMAGE_TAGS_OFFSET
+        .get()
+        .copied()
+        .ok_or_else(|| anyhow!("Failed to cache damage tags offset"))
+}
+
+unsafe fn get_finality_damage_tag_ptrs() -> (Option<usize>, Option<usize>) {
+    static FINALITY_TAG_PTRS: OnceLock<(Option<usize>, Option<usize>)> = OnceLock::new();
+    if let Some(ptrs) = FINALITY_TAG_PTRS.get() {
+        return *ptrs;
+    }
+
+    let finality_tag = RPG_GameCore_JsonEnumStatic::DamageTag_Finality()
+        .ok()
+        .map(|t| t.0 as usize)
+        .filter(|&p| p != 0);
+    let rupture_tag = RPG_GameCore_JsonEnumStatic::DamageTag_BlueStanceRupture()
+        .ok()
+        .map(|t| t.0 as usize)
+        .filter(|&p| p != 0);
+
+    if finality_tag.is_some() || rupture_tag.is_some() {
+        let _ = FINALITY_TAG_PTRS.set((finality_tag, rupture_tag));
+    }
+
+    (finality_tag, rupture_tag)
+}
+
+unsafe fn classify_finality_damage_tag(damage_info: *const c_void) -> Option<&'static str> {
+    let class = Il2CppClass(unsafe { *(damage_info as *const *const c_void) });
+    let Ok(tags_offset) = (unsafe { get_damage_tags_offset(class) }) else {
+        return None;
+    };
+
+    let list_ptr = unsafe { *(damage_info.byte_offset(tags_offset as isize) as *const *const c_void) };
+    if list_ptr.is_null() {
+        return None;
+    }
+
+    let list = List(list_ptr);
+    if list.size() <= 0 || list.items().0.is_null() {
+        return None;
+    }
+
+    let (finality_tag, rupture_tag) = unsafe { get_finality_damage_tag_ptrs() };
+    if finality_tag.is_none() && rupture_tag.is_none() {
+        return None;
+    }
+
+    let mut has_finality = false;
+    for tag in list.to_vec::<RPG_GameCore_JsonEnum>() {
+        let ptr = tag.0 as usize;
+        if ptr == 0 {
+            continue;
+        }
+        // Contra-Break hits can carry both tags; check BlueStanceRupture first,
+        // matching BBFDEIGCAPE applying FinalityBreak (0x10020) over Finality (0x10000).
+        if rupture_tag.is_some_and(|r| ptr == r) {
+            return Some(DamageCategory::CONTRA_BREAK_KEY);
+        }
+        if finality_tag.is_some_and(|f| ptr == f) {
+            has_finality = true;
+        }
+    }
+
+    if has_finality {
+        Some("Finality")
+    } else {
+        None
+    }
+}
+
 #[named]
 fn on_damage(
     task_context: *const c_void,
@@ -183,6 +286,7 @@ fn on_damage(
     attacker_task_single_target: RPG_GameCore_GameEntity,
     flag: bool,
     a10: *const c_void,
+    a11: *const c_void,
 ) -> bool {
     log::debug!(function_name!());
 
@@ -210,6 +314,7 @@ fn on_damage(
         attacker_task_single_target,
         flag,
         a10,
+        a11,
     );
 
     let hp_final = || -> Result<f64> {
@@ -315,12 +420,22 @@ fn on_damage(
 
                     let damage_type =
                         *(damage_info.byte_offset(attack_type_offset as isize) as *const i32);
-                    let boxed = RPG_GameCore_AttackType__Boxed(System_Enum::to_object_from_int(
-                        get_type_handle("RPG.GameCore.AttackType")?,
-                        damage_type,
-                    )?);
-                    System_Enum::get_name(get_type_handle("RPG.GameCore.AttackType")?, boxed.0)?
-                        .to_string()
+                    let finality_tag_type =
+                        if damage_type != RPG_GameCore_AttackType::TrueDamage as i32 {
+                            classify_finality_damage_tag(damage_info)
+                        } else {
+                            None
+                        };
+                    if let Some(tag_type) = finality_tag_type {
+                        tag_type.to_string()
+                    } else {
+                        let boxed = RPG_GameCore_AttackType__Boxed(System_Enum::to_object_from_int(
+                            get_type_handle("RPG.GameCore.AttackType")?,
+                            damage_type,
+                        )?);
+                        System_Enum::get_name(get_type_handle("RPG.GameCore.AttackType")?, boxed.0)?
+                            .to_string()
+                    }
                 };
 
                 let attack_owner = {
@@ -1348,7 +1463,7 @@ fn on_reset_all_entity_action_delay(instance: RPG_GameCore_TurnBasedGameMode) {
 }
 
 detour::static_detour! {
-    static ON_DAMAGE_Detour: fn(*const c_void, *const c_void, *const c_void, RPG_GameCore_TurnBasedAbilityComponent, RPG_GameCore_TurnBasedAbilityComponent, RPG_GameCore_GameEntity, RPG_GameCore_GameEntity, RPG_GameCore_GameEntity, bool, *const c_void) -> bool;
+    static ON_DAMAGE_Detour: fn(*const c_void, *const c_void, *const c_void, RPG_GameCore_TurnBasedAbilityComponent, RPG_GameCore_TurnBasedAbilityComponent, RPG_GameCore_GameEntity, RPG_GameCore_GameEntity, RPG_GameCore_GameEntity, bool, *const c_void, *const c_void) -> bool;
     static ON_COMBO_Detour: fn(*const c_void, RPG_GameCore_TurnBasedGameMode);
     static ON_USE_SKILL_Detour: fn(RPG_GameCore_SkillCharacterComponent, i32, *const c_void, bool, *const c_void, *const c_void, i32) -> bool;
     static ON_SET_LINEUP_Detour: fn(RPG_GameCore_BattleInstance, *const c_void, RPG_GameCore_BattleLineupData, i32, u32, bool);
@@ -1385,6 +1500,7 @@ pub fn subscribe() -> Result<()> {
                         "RPG.GameCore.GameEntity",
                         "RPG.GameCore.GameEntity",
                         "bool",
+                        "*",
                         "*",
                     ],
                 ) {
