@@ -183,6 +183,7 @@ fn on_damage(
     attacker_task_single_target: RPG_GameCore_GameEntity,
     flag: bool,
     a10: *const c_void,
+    a11: *const c_void,
 ) -> bool {
     log::debug!(function_name!());
 
@@ -210,6 +211,7 @@ fn on_damage(
         attacker_task_single_target,
         flag,
         a10,
+        a11
     );
 
     let hp_final = || -> Result<f64> {
@@ -256,13 +258,7 @@ fn on_damage(
                         )?
                         .methods()
                         .iter()
-                        .find(|x| {
-                            // Newer builds resolve `MethodInfo+0x30` lazily;
-                            // touch the return type first so the name lookup
-                            // reads initialized metadata instead of garbage.
-                            let _ = x.ret_type();
-                            x.name() == "_MortallyWondedProcess"
-                        })
+                        .find(|x| x.name() == "_MortallyWondedProcess")
                         .context("Failed to find _MortallyWondedProcess")?
                         .va();
                         let fn_bytes = get_fn_bytes(fn_ptr, 3000)?;
@@ -1163,8 +1159,6 @@ unsafe fn resolve_defeated_entity_offset() -> Result<EntityDefeatedOffsets> {
     // Field offset is at ?? in the pattern, which is the address of the defeated entity.
     let defeated_entity_offset = unsafe { *((addr.wrapping_add(3)) as *const u8) as usize };
 
-    // Materialize the lazy method definition before reading its name.
-    let _ = target_fn.ret_type();
     let class = get_cached_class(target_fn.arg(0).name())?;
     let mut has_matching_offset = false;
     let mut alternate_entity_type_offset = None;
@@ -1348,7 +1342,7 @@ fn on_reset_all_entity_action_delay(instance: RPG_GameCore_TurnBasedGameMode) {
 }
 
 detour::static_detour! {
-    static ON_DAMAGE_Detour: fn(*const c_void, *const c_void, *const c_void, RPG_GameCore_TurnBasedAbilityComponent, RPG_GameCore_TurnBasedAbilityComponent, RPG_GameCore_GameEntity, RPG_GameCore_GameEntity, RPG_GameCore_GameEntity, bool, *const c_void) -> bool;
+    static ON_DAMAGE_Detour: fn(*const c_void, *const c_void, *const c_void, RPG_GameCore_TurnBasedAbilityComponent, RPG_GameCore_TurnBasedAbilityComponent, RPG_GameCore_GameEntity, RPG_GameCore_GameEntity, RPG_GameCore_GameEntity, bool, *const c_void, *const c_void) -> bool;
     static ON_COMBO_Detour: fn(*const c_void, RPG_GameCore_TurnBasedGameMode);
     static ON_USE_SKILL_Detour: fn(RPG_GameCore_SkillCharacterComponent, i32, *const c_void, bool, *const c_void, *const c_void, i32) -> bool;
     static ON_SET_LINEUP_Detour: fn(RPG_GameCore_BattleInstance, *const c_void, RPG_GameCore_BattleLineupData, i32, u32, bool);
@@ -1386,6 +1380,7 @@ pub fn subscribe() -> Result<()> {
                         "RPG.GameCore.GameEntity",
                         "bool",
                         "*",
+                        "*"
                     ],
                 ) {
                     on_damage_method = Some(method);
